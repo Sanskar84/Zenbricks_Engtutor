@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#214c40">
+  <title>English Practice — A little practice. A little more confidence.</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/" aria-label="English Practice home"><span class="brand-icon" aria-hidden="true">e</span>English Practice<span class="brand-dot">.</span></a><span class="top-caption">YOUR EVERYDAY ENGLISH COMPANION</span><span class="connection" id="connection">Connecting…</span></header>
+  <main class="layout">
+    <aside class="sidebar">
+      <p class="eyebrow">A LITTLE PRACTICE, EVERY DAY</p>
+      <h1>Find your<br>English voice.</h1>
+      <p class="intro">A friendly space to speak, make mistakes, and try again.</p>
+      <p class="hindi" lang="hi">हिंदी में भी बोल सकते हैं।</p>
+      <div class="topic-heading"><h2>What shall we talk about?</h2><span>01—04</span></div>
+      <div class="topics" role="group" aria-label="Practice topics">
+        <button class="topic" data-topic="Introducing myself"><span class="topic-icon">✳</span><span>Introducing myself<small>Start with your story</small></span><span class="arrow">↗</span></button>
+        <button class="topic" data-topic="Job interview"><span class="topic-icon">▣</span><span>Job interview<small>Walk in with confidence</small></span><span class="arrow">↗</span></button>
+        <button class="topic" data-topic="Ordering food"><span class="topic-icon">♧</span><span>Ordering food<small>A table for two, please</small></span><span class="arrow">↗</span></button>
+        <button class="topic selected" data-topic="Everyday conversation" aria-pressed="true"><span class="topic-icon">☀</span><span>Everyday conversation<small>Little things, real conversations</small></span><span class="arrow">↗</span></button>
+      </div>
+      <div class="practice-note"><span>✦</span><p>You don't need perfect English.<br>You just need to begin.</p></div>
+      <button id="reset" class="text-button">↻ &nbsp; Start a fresh session</button>
+    </aside>
+    <section class="workspace" aria-label="Practice session">
+      <div class="session-header"><div><p class="eyebrow">YOUR PRACTICE ROOM</p><h2 id="topic-title">Everyday conversation</h2></div><button id="summary-button" class="outline-button">Finish & review <span>↗</span></button></div>
+      <div id="setup" class="notice" hidden><strong>Connect Google Gemini.</strong> Create a key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>, add it as <code>GEMINI_API_KEY</code> in the server's <code>.env</code> file, then restart. Free-tier quotas apply. Your key stays on the server.</div>
+      <div class="session-meta"><span class="level"><i></i><span id="level">Beginner</span><span class="estimate">· estimated</span></span><span id="turn-count">0 exchanges</span></div>
+      <div id="chat" class="chat" role="log" aria-label="Conversation" aria-live="polite">
+        <div id="welcome" class="welcome"><div class="sun-mark" aria-hidden="true">✳</div><p class="eyebrow">LET’S PRACTISE</p><h3>Your next conversation<br>starts with a hello.</h3><p>Talk about your day, practise an interview,<br>or just tell me a little about yourself.</p><span class="welcome-hindi" lang="hi">अटक जाएँ तो हिंदी में पूछिए। हम साथ सीखेंगे।</span><button id="begin" class="begin-button">Let's get started <span>↗</span></button></div>
+      </div>
+      <div id="error" class="error" role="alert" hidden></div>
+      <div id="audio-controls" class="audio-controls" hidden><button id="play" class="text-button">▶ Play tutor response</button><button id="retry-audio" class="text-button">↻ Retry voice</button></div>
+      <div class="composer">
+        <div class="voice-row"><div><span class="status-dot" id="status-dot"></span><span id="status" role="status">Ready when you are</span><small id="record-hint">English, Hindi, or a little of both.</small></div><button id="stop" class="stop-button" aria-label="Stop response or cancel recording" title="Stop response or cancel recording">■ <span>Stop</span></button><button id="record" class="record-button" aria-label="Record an answer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/></svg><span>Tap to speak</span></button></div>
+        <form id="text-form"><label class="sr-only" for="text-input">Type your answer instead</label><input id="text-input" maxlength="2000" placeholder="Or type your answer here…" autocomplete="off"><button id="send" type="submit" aria-label="Send answer">↑</button></form>
+      </div>
+      <footer class="session-footer"><span>AI-generated voice · Mistakes are welcome here</span><span id="latency">Playback latency: —</span></footer>
+    </section>
+    <aside class="notes" aria-label="Learning notes"><p class="eyebrow">LITTLE STEPS FORWARD</p><h2>Your learning notes</h2><p class="notes-intro">Useful corrections, without breaking the conversation.</p><div id="corrections"><div class="empty-note"><span>↗</span><p>Room to grow.</p><small>Your corrections will appear here as you practise.</small></div></div><div id="adaptation" class="adaptation" hidden></div><div class="tip"><span class="eyebrow">A GENTLE REMINDER</span><p>Take your time. A short answer is a great place to start.</p></div></aside>
+  </main>
+  <dialog id="summary-dialog" aria-labelledby="summary-title"><div class="dialog-heading"><div><p class="eyebrow">YOUR SESSION, REFLECTED</p><h2 id="summary-title">A little more confident.</h2></div><button id="close-summary" class="icon-button" aria-label="Close summary">×</button></div><div id="summary-content"></div><button id="download" class="begin-button">Download practice notes ↓</button></dialog>
+</body>
+</html>

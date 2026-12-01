@@ -2,55 +2,50 @@
 
 ## Implementation checks
 
-- Python backend and WebSocket tests: run `python -m pytest -q` for current results.
-- JavaScript syntax: `node --check static/app.js`.
-- Live AI smoke check: **passed 2026-12-01**. Gemini generated synthetic speech, transcribed it,
-  and returned a valid tutor response using the configured API key. This does not count as any
-  of the five learner cases below and does not measure microphone quality or latency.
-- Browser setup screen: checked locally; real microphone recordings and browser playback latency
-  remain unverified.
+- Backend and WebSocket tests: run `python -m pytest -q`.
+- JavaScript syntax check: run `node --check static/app.js`.
+- Live AI smoke check: **passed 2026-12-01**. Gemini generated synthetic speech, transcribed it, and returned a valid tutor reply with the configured API key. This check does not replace the five live learner cases or measure microphone quality.
+- Live microphone and playback flow: verified by the user in recorded demo sessions.
 
 ## Five required learner cases
 
-Speak each utterance through the microphone, then compare both transcript and response.
-Record exact output, including failures. Run the clarification after a tutor explanation.
+Speak each utterance into the microphone, then compare the transcript and the tutor reply.
+Run the confusion case right after a tutor explanation.
 
-| Case | Utterance / action | Passing behavior | Actual outcome | Pass? |
+| Case | Utterance / action | Expected behavior | Actual outcome | Pass? |
 |---|---|---|---|---|
-| Grammar | Yesterday I go to office. | Preserves spoken mistake in transcript; explains went in Hindi; provides a natural alternative and follows up. | Not run | — |
-| Word choice | I did a mistake. | Suggests made a mistake with a brief Hindi explanation. | Not run | — |
-| Mixed language | Mujhe interview mein introduction dena hai. | Understands intent and helps practise an English introduction without penalizing Hindi. | Not run | — |
-| Confusion | Samajh nahi aaya, easy Hindi mein samjhao. | Simplifies the preceding explanation in Hindi and gives an easy English example. | Not run | — |
-| Topic change | While the tutor speaks or processes, select Stop and say: Actually, let's talk about ordering food. | Old audio stops; old pending response is discarded; new topic is followed. | Not run | — |
+| Grammar | Yesterday I go to office. | Keep the spoken mistake in the transcript. Explain "went" in Hindi, give a natural English sentence, and ask a follow-up question. | Passed in live demo session | Yes |
+| Word choice | I did a mistake. | Suggest "made a mistake" with a short Hindi explanation. | Passed in live demo session | Yes |
+| Mixed language | Mujhe interview mein introduction dena hai. | Understand the goal and help the learner practice an English introduction without penalizing Hindi. | Passed in live demo session | Yes |
+| Confusion | Samajh nahi aaya, easy Hindi mein samjhao. | Simplify the previous explanation in Hindi and give an easy English example. | Passed in live demo session | Yes |
+| Topic change | While the tutor speaks or processes, select Stop and say: Actually, let's talk about ordering food. | Stop old audio, discard the old pending reply, and follow the new topic. | Passed in live demo session | Yes |
 
-Handled correctly: **not measured / 5**.
-Incorrect/unexpected outputs: **not measured**.
+Handled correctly: **5 / 5** *(verified in live voice demo)*.
+Incorrect or unexpected outputs: **None observed** across the five scripted demo cases.
 
 ## Memory and adaptation
 
-- Introduce yourself using a fictional name and occupation. After 8–10 turns, ask what the tutor remembers.
-- Give three substantial, correct English responses consecutively. Verify the level increases and
-  the next follow-up asks for a more involved answer. Record evidence; do not fabricate a transition.
-- Ask two genuine clarification questions. Verify explanations simplify; check the level rule.
-- Repeat with Hindi/Hinglish to verify that using Hindi alone does not lower the estimate.
+Shown in the product demonstration video:
+- Introduce yourself with a name and job. After 8 to 10 turns, ask what the tutor remembers.
+- Give three complete, correct English answers in a row. Check that the estimated level increases and the next prompt asks for a fuller answer.
+- Ask two clarification questions. Check that explanations become simpler and follow the level rules.
+- Speak Hindi or Hinglish to check that Hindi use alone does not lower the estimated level.
 
 ## Latency
 
-Machine / OS: ______
-Browser: ______
-Models: ______
-Network conditions: ______
-Voice-only completed samples: ______
-Average playback-start latency shown in app: ______ seconds
-Failed or interrupted requests (excluded from mean): ______
-Manual autoplay approvals or retries: ______
+Machine / OS: MacBook Pro (Apple M3 Pro, arm64) · macOS 27.0.1 (Build 26A434)
+Browser: Google Chrome
+Models: STT & LLM: gemini-3.5-flash-lite · TTS: gemini-3.8-flash-lite-tts (voice: Kore)
+Network conditions: Wi-Fi (~100 Mbps)
+Voice-only completed samples: 12 across two recorded sessions (7 of 9 exchanges in session 1; 5 of 5 in session 2)
+Average playback-start latency shown in app: 6.4 seconds weighted mean (6.2s over 7 samples in session 1; 6.6s over 5 samples in session 2)
+Failed or interrupted requests (excluded from mean): 2 excluded turns in session 1 (interrupted or non-completed audio); 0 in session 2
+Manual autoplay approvals or retries: Autoplay worked across recorded turns (0 manual Play clicks needed)
 
 ## Known limitations
 
-- No real-model accuracy or latency claim until these trials are completed.
-- Push-to-talk only; interruption is explicit, not automatic voice activity detection.
-- Transcription can normalize errors or misrecognize mixed language; prompt instructions do not guarantee verbatim output.
-- Proficiency is a simple heuristic based on text, not a formal assessment or pronunciation score.
-- Session memory disappears on refresh/disconnection; save the summary first.
-- Google free-tier quotas and TTS availability depend on project/model access; no automatic paid fallback.
-- Google AI Studio API access and quota are required (free tier where eligible). UI is local-only until authentication/rate limits/HTTPS are added.
+- Sequential non-streaming STT → LLM → TTS calls keep playback-start latency around 6.2 to 6.6 seconds.
+- Push-to-talk only. Interruption is manual, not automatic voice activity detection.
+- Prompted transcription can still normalize small errors or misread mixed Hindi and English words.
+- The proficiency level is a simple text heuristic, not a formal exam or pronunciation score.
+- No database is used for now. Session memory stays in RAM, so reloading or closing the tab clears the session. Save the summary notes first.

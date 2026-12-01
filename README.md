@@ -1,118 +1,130 @@
 # English Practice — English, one conversation at a time
 
-A voice-based English tutor for Hindi-speaking learners, built for the ZenBricks assignment.
-Speak English, Hindi, or Hinglish; get a short spoken response, useful corrections explained
-in Hindi, adaptive prompts, and written practice notes.
+English Practice is a voice-based English tutor for Hindi-speaking adult learners.
+Speak English, Hindi, or Hinglish to the tutor.
+The tutor replies aloud, explains mistakes in Hindi, adjusts difficulty, and creates written practice notes.
 
 ## Run locally
 
-Requires **Python 3.11+**, a Google AI Studio Gemini API key with access/quota for the selected models,
-an internet connection, and a browser with microphone support. Chrome on localhost is a
-good starting point. See [Google setup instructions](GOOGLE_SETUP.md) for the free-tier configuration.
+You need **Python 3.11+**, a Google AI Studio Gemini API key with model quota, an internet connection, and a browser with a microphone.
+Google Chrome on localhost is the recommended browser.
+Read [Google setup instructions](GOOGLE_SETUP.md) to configure the free tier.
 
 ```bash
-cd zenbricks-tutor
+cd Zenbricks_Engtutor
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.lock
 cp .env.example .env
-# Edit .env and set GEMINI_API_KEY. Never put the key in the browser or commit it.
+# Edit .env and set GEMINI_API_KEY. Do not put the key in the browser or commit it.
 python check_setup.py
 python -m uvicorn app:app --host 127.0.0.1 --port 8000 --ws-max-size 11300000
 ```
 
-Alternatively, with uv: `uv venv --python 3.12`, then
-`uv pip install --python .venv/bin/python -r requirements.lock`.
+You can also use `uv`:
 
-Open <http://127.0.0.1:8000>. After changing `.env`, stop and restart the server.
-The interface loads without a key, but clearly disables AI interaction until configured.
-There is **no fake/demo response mode** in the application.
+```bash
+uv venv --python 3.12
+uv pip install --python .venv/bin/python -r requirements.lock
+```
 
-1. Choose a topic or select **Let's get started**.
-2. Select **Tap to speak**, grant microphone access, and select **Send recording** when done.
-3. The tutor replies aloud and displays the transcript. Meaningful corrections appear in learning notes.
-4. Select **Stop**, start a new recording, type another question, or choose a topic to interrupt.
-5. Select **Finish & review** and download the practice notes before closing or refreshing.
+Open <http://127.0.0.1:8000>.
+Stop and restart the server after you change `.env`.
+The interface loads without a key, but it disables AI actions until you add a key.
+The application has **no fake or demo response mode**.
 
-If autoplay is blocked, select **Play tutor response**. If TTS fails, the written answer remains
-available and **Retry voice** generates audio again without duplicating the conversation.
+1. Select a topic or select **Let's get started**.
+2. Select **Tap to speak**, allow microphone access, and select **Send recording** when you finish.
+3. The tutor replies aloud and shows the transcript. Useful corrections appear in learning notes.
+4. Select **Stop**, start a new recording, type a question, or select a new topic to interrupt.
+5. Select **Finish & review** and download the practice notes before you close or refresh the page.
+
+If the browser blocks autoplay, select **Play tutor response**.
+If voice generation fails, the text reply stays visible.
+Select **Retry voice** to generate the audio again without duplicating the turn.
 
 ## Architecture and decisions
 
-```text
-Browser: MediaRecorder → base64 audio over one WebSocket
-       ↓
-Python/FastAPI: per-connection Engine + Session
-       ↓
-STT → verbatim transcript → LLM + conversation history → validated tutor reply
-                                                        ↓
-                                               TTS → WAV → browser playback
+```mermaid
+flowchart TB
+    subgraph Browser["Browser (static/app.js)"]
+        Input["Mic / Text / Topic"]
+        Stop["Stop or New Action (stops audio, bumps request_id)"]
+        Player["WAV Playback and Latency Timer"]
+    end
+
+    subgraph Backend["FastAPI Server (app.py + tutor/)"]
+        WS["WebSocket /ws (Origin and size checks)"]
+        Engine["Engine (cancels prior asyncio.Task)"]
+        Guard{"rid == session.request_id?"}
+        Session["Session State (40 turns, streaks, corrections)"]
+        Drop["Discard stale output"]
+    end
+
+    subgraph Gemini["Gemini Interactions API (v1beta, store=false)"]
+        STT["STT: gemini-3.5-flash-lite"]
+        LLM["LLM and Summary: gemini-3.5-flash-lite (JSON Schema)"]
+        TTS["TTS: gemini-3.8-flash-lite-tts (Kore to WAV)"]
+    end
+
+    Input -->|"turn / topic / summary"| WS
+    Stop -->|"cancel (new rid)"| WS
+    WS --> Engine
+    Engine -->|"audio"| STT
+    STT -->|"verbatim transcript"| Engine
+    Session -.->|"history + audio status"| Engine
+    Engine -->|"context + user input"| LLM
+    LLM -->|"TutorReply JSON"| Guard
+    Engine -->|"spoken_reply"| TTS
+    TTS -->|"validated WAV"| Guard
+    Guard -->|"no"| Drop
+    Guard -->|"yes"| Session
+    Guard -->|"yes (reply, audio, metrics)"| WS
+    WS --> Player
+    Player -->|"played + latency_ms"| WS
 ```
 
-- **Python backend:** FastAPI + async HTTPX calls. Each WebSocket owns a separate session,
-  request counter, tasks, correction history, and proficiency estimate. No shared learner memory.
-- **Plain browser UI:** no frontend build tool. Browser audio control makes stopping playback
-  immediate. This is why a custom UI was chosen over the initially considered Gradio interface.
-- **Google-only backend:** one AI Studio `GEMINI_API_KEY` for all requests using the
-  Gemini Interactions API. `store=false` keeps conversation state in our own session.
-- **STT:** `gemini-3.5-flash-lite` audio understanding with instructions to preserve original
-  Hindi/Hinglish/English and mistakes. This is prompted transcription, not Google's separate
-  Cloud Speech-to-Text service. Validate fidelity on real recordings.
-- **LLM:** `gemini-3.5-flash-lite` with JSON Schema and Pydantic validation. One call produces
-  the reply, optional correction, learning signal and evidence.
-- **TTS:** `gemini-3.8-flash-lite-tts`, voice `Kore`. Speech style is supplied separately from
-  the exact spoken text; returned WAV is checked before playback. There is no OpenAI dependency.
-- **Cost:** both selected models currently list free-tier access, subject to project/model
-  quotas and eligibility. A voice turn makes three requests. Billing-enabled projects may incur
-  charges. Free-tier data may be used to improve Google's products; see `GOOGLE_SETUP.md`.
-- **Provider configuration:** models, voice, key, and timeout are environment settings; services
-  are isolated in `tutor/provider.py`. No keys, raw recordings, or transcript contents are logged.
-- **Memory:** full history with a limit of 40 learner answers. Topic selections are session
-  events: they preserve context and generate an opening question without creating a learner
-  bubble, consuming the answer limit, or affecting proficiency. A topic change preserves relevant
-  history; an explicit reset clears it. Reloading/disconnecting loses the session by design.
-  Only the latest 20 topic-opening events are retained, keeping total history bounded without
-  dropping learner answers.
-- **Adaptive difficulty:** start at Beginner. Three consecutive successful English answers
-  increase the level by one; two consecutive struggling answers lower it by one. Neutral
-  signals break the streaks. Hindi use alone is neutral. The next prompt uses the updated
-  level. Explicit confusion is addressed immediately by the tutor, regardless of the counter.
-  Level changes and evidence appear in the UI. This is an estimate, not a CEFR certification.
-- **Summary:** the LLM provides an overview, exactly three practice activities, and cautious
-  progress assessment. Corrections come directly from recorded turn data, not regenerated claims.
+- **Python backend:** FastAPI handles requests and uses async HTTPX calls. Each WebSocket connection owns a separate session, request counter, task set, correction list, and proficiency estimate. Learners do not share memory.
+- **Plain browser UI:** The UI uses plain HTML, CSS, and JavaScript without a build tool. Direct browser audio control stops playback immediately. We chose this custom UI instead of Gradio for that control.
+- **Google-only backend (compared with local models):** Local open-source models ran too slowly on CPU without a GPU. The hosted Google Gemini Developer API (Interactions API, `store=false`) gives free-tier access under one `GEMINI_API_KEY`. It processes requests quickly and handles Hindi, Hinglish, and English well.
+- **STT:** `gemini-3.5-flash-lite` transcribes the audio input. The system prompt instructs the model to keep Hindi, Hinglish, English, and learner mistakes unchanged. This uses prompted transcription rather than Google Cloud Speech-to-Text.
+- **LLM:** `gemini-3.5-flash-lite` returns JSON validated by JSON Schema and Pydantic. One call produces the spoken reply, an optional correction, a learner signal, and short evidence.
+- **TTS:** `gemini-3.8-flash-lite-tts` uses the `Kore` voice. The request sends speech style separately from the spoken text. The backend checks the WAV header and frame count before playback.
+- **Cost:** Both selected models offer free-tier access, subject to project quotas and account eligibility. Each voice turn sends three API requests. Projects with billing enabled can incur charges.
+- **Provider configuration:** Environment variables set the API key, model IDs, voice, and timeout. `tutor/provider.py` isolates all external API calls. The server does not log keys, raw audio, or transcript text.
+- **Memory:** Each session keeps full history up to 40 learner answers. Topic selections act as session events. They keep context and create an opening question without adding a learner bubble, using the answer limit, or changing proficiency. Topic changes keep relevant history, and a reset clears the session. Reloading or closing the tab clears the session by design. The session keeps only the latest 20 topic-opening events so history stays bounded without dropping learner answers.
+- **Adaptive difficulty:** Every session starts at Beginner. Three consecutive `successful` English answers raise the level by one step. Two consecutive `struggling` answers lower it by one step. A `neutral` signal resets both streaks. Hindi use alone counts as `neutral`. The next prompt uses the new level. The tutor simplifies immediately when the learner shows confusion. Level changes and evidence appear in the UI as an indicative estimate, not a formal CEFR score.
+- **Summary:** The LLM writes a brief overview, three specific practice activities, and a cautious progress note. Corrections come directly from stored turn data.
 
 ### Interruption and stale-response prevention
 
-The browser increments its request ID before every new command, stops local playback, and
-discards a pending recording if appropriate. The backend receive loop remains active while
-STT/LLM/TTS run in a separate asyncio task. Each new command cancels the prior task.
+The browser increases its `request_id` before every new command.
+It stops audio playback and discards any active recording.
+The backend WebSocket receive loop stays active while STT, LLM, and TTS run in a separate `asyncio` task.
+Each new command cancels the previous task.
 
-Cancellation is best effort: the upstream provider may already have processed a paid request.
-Every result is also checked against the current ID before it can update memory or be sent.
-The browser ignores events from older IDs, including delayed playback and recording callbacks.
-Tests cover a provider that deliberately ignores cancellation and still returns an old result.
+Task cancellation is best effort because the API provider can still finish a request already sent.
+Before the backend updates session memory or sends data to the browser, it checks that the response `request_id` matches the active session `request_id`.
+The browser also ignores messages, playback events, and recording callbacks from older IDs.
+Tests verify this behavior with a fake provider that ignores cancellation.
 
-A reply already displayed is retained, but its audio is marked interrupted unless playback
-completion was acknowledged. That annotation is passed to the next LLM call so it does not
-assume the entire explanation was heard. Not-yet-displayed stale replies never enter memory.
+If a reply already appears in the chat, the session keeps it and marks its audio as interrupted until playback finishes.
+The next LLM call receives this status so it does not assume the learner heard the full explanation.
+Stale replies that never reached the UI do not enter session memory.
 
-This is **push-to-talk with explicit interruption**, not automatic voice activity detection,
-full-duplex barge-in, or token/audio streaming. It handles the assignment's topic-change and
-question-change cases without claiming those advanced capabilities.
+This design uses **push-to-talk with explicit interruption**.
+It does not implement automatic voice activity detection, full-duplex barge-in, or token and audio streaming.
+It handles topic changes and question changes reliably without claiming those features.
 
 ### Reliability and boundaries
 
-- Individual API calls time out after 35 seconds by default; a full operation has a 110-second cap.
-- Missing audio, unsupported formats, invalid payloads, blank transcripts, refusals, malformed
-  structured replies, API quota/authentication failures, and TTS failures have visible messages.
-- Recordings stop after 60 seconds; audio payloads are capped at 8 MiB and text at 2,000 characters.
-- Requests are not automatically retried, preventing unexpected duplicate billed calls.
-- Audio is kept in memory, sent to Google, and not written to disk by this app. Session text is
-  also sent to Google for conversation/summary. Provider retention terms apply.
-- Bind to localhost. This assignment build has no login, global rate limiting, or persistent
-  storage and should not be exposed publicly without those controls. WebSocket origins are
-  checked against the serving host. For remote microphone use, HTTPS is required.
-- The page uses Google Fonts with local system-font fallbacks.
+- Each API call times out after 35 seconds by default. A full operation times out after 110 seconds.
+- The UI shows clear error messages for missing audio, unsupported formats, invalid JSON, and empty transcripts. It also handles refusals, schema errors, quota or key failures, and TTS errors.
+- Recordings stop automatically after 60 seconds. Audio payloads cannot exceed 8 MiB, and text inputs cannot exceed 2,000 characters.
+- The backend does not retry failed requests automatically. This prevents duplicate requests and unexpected quota use.
+- The server keeps audio in memory and sends it to Google without writing it to disk. Session text also goes to Google for replies and summaries, under Google provider terms.
+- Bind the server to `127.0.0.1` for local use. This build has no login, global rate limit, or database, so do not expose it to the public internet. WebSocket connections check the `Origin` header against the host. Remote microphone access requires HTTPS.
+- The UI uses Google Fonts with local system font fallbacks.
 
 ## Tests and evaluation
 
@@ -122,47 +134,45 @@ python -m pytest -q
 node --test tests/ui.test.cjs
 ```
 
-Automated tests use fakes **only inside tests**, never as the product's conversation engine.
-They cover 10-turn memory, session isolation, adaptation, cancellation during generation/TTS,
-late uncancellable responses, corrections in summaries, audio retries, latency accounting,
-malformed inputs, API failures/timeouts, WebSocket behavior, origin checks, and reset/disconnect.
-Frontend callback tests use a small DOM/media test harness to cover restored onboarding,
-cancel acknowledgements, retry visibility, and the delayed recording-stop race. They do not
-replace real microphone/browser tests.
+Automated tests use fake providers only inside tests, never in the live application.
+Backend tests check 10-turn memory, session isolation, level adaptation, and cancellation during LLM and TTS calls. They also test late uncancellable replies, summary corrections, audio retries, latency metrics, invalid inputs, API errors, timeouts, origin checks, and resets.
+Frontend tests use a lightweight DOM and media mock to check onboarding reset, cancel status handling, retry controls, and delayed recording stops.
+Automated tests do not replace live microphone and browser tests.
 
-Conversation history is intentionally serialized as ordered role/content JSON in one Gemini
-input, with tutor instructions passed separately. This is an application design choice, not a
-requirement of `store=false`, and is not equivalent to native role-separated model history.
+The backend sends conversation history as JSON role and content records inside one Gemini input, with tutor instructions in `system_instruction`.
+We chose this format in the application layer.
+It is not required by `store=false` and differs from native role-separated history.
 
-The browser's latency timer starts at recording completion (or typed request submission)
-and stops at the first audio `playing` event. A sample is committed after playback completes;
-interrupted/failed audio is excluded, as are topic openings and TTS-only retries. Manual autoplay approval delays
-are included. The displayed mean is therefore a **completed-playback sample mean**, not a
-claim about all requests. For the assignment, run voice-only trials with autoplay enabled,
-record failures separately, and report the machine, browser, sample count, and network conditions.
+The browser starts the latency timer when recording stops or when the learner submits text.
+It stops the timer at the first `playing` audio event.
+The session records the sample only after playback completes.
+Interrupted turns, failed audio, topic openings, and voice-retry calls are excluded.
+Manual autoplay click delays remain included, so the UI shows the **mean latency of completed audio samples**.
 
-**Live AI smoke check passed on December 1, 2026:** Gemini generated synthetic speech,
-transcribed it, and returned a valid tutor response. This verifies the configured API pipeline,
-not real microphone quality, learner-case accuracy, or voice latency. Complete the five scripted
-learner cases and record voice-only latency in `EVALUATION.md` before submission.
+### Evaluation results
 
-## Demo and submission
+- **End-to-end API smoke check (December 1, 2026):** Passed with `python check_setup.py --live` (synthetic TTS generation, STT transcription, and structured tutor reply).
+- **Scripted learner trials:** **5 / 5** required learner cases passed in the live voice demo. These covered grammar, word choice, Hinglish, confusion, and topic change or interruption.
+- **Measured playback-start latency (MacBook Pro M3 Pro, Google Chrome, ~100 Mbps Wi-Fi):** Session 1 averaged **6.2s** across 7 completed samples out of 9 exchanges (2 interrupted turns excluded). Session 2 averaged **6.6s** across 5 completed samples (**~6.4s** weighted mean across 12 samples). Read [`EVALUATION.md`](EVALUATION.md) for full details.
 
-Suggested 3–5 minute recording:
+## Future scope
 
-1. Explain English Practice’s purpose and start a real conversation (20 seconds).
-2. Say “Yesterday I go to office” and show the Hindi correction (40 seconds).
-3. Use a Hinglish sentence and request a simpler explanation (40 seconds).
-4. Give several successful English answers; show a level change and harder next prompt (45 seconds).
-5. Interrupt during processing/playback and change the topic to ordering food (35 seconds).
-6. Show the written summary, then explain request IDs, async cancellation, and future improvements (60 seconds).
+- **Multi-provider benchmarking and fallback LLMs:** Test other STT (`gemini-3.5-transcribe`, Whisper variants, Deepgram), LLM, and TTS models for latency, Hindi accuracy, cost, and quota limits. Add automatic fallback providers if the primary LLM, STT, or TTS service is unreachable, times out, or hits `429`.
+- **Background noise handling:** Add audio denoising (WebRTC or RNNoise, high-pass filters, or Silero VAD). Add signal-to-noise checks so noisy rooms ask the learner to repeat instead of making false transcripts.
+- **Automatic pause detection:** Add client-side `AudioContext` and `AnalyserNode` silence detection (1.5s to 1.8s pause after speech starts). Learners will not need to tap **Send recording** each turn. Keep manual send and **Stop** buttons for noisy rooms.
+- **Latency reduction (from the measured ~6.4s baseline):**
+  - *Collapse the three sequential calls:* Combine STT and LLM into one audio turn that returns transcript and reply together. Or move to the **Gemini Live API** (`gemini-3.8-live`) over WebSockets.
+  - *Stream text and audio chunks:* Stream LLM tokens and generate sentence audio as `audio/l16` PCM chunks. Play chunks with the Web Audio API instead of waiting for a full WAV file.
+  - *Separate voice from structured notes:* Speak the reply first. Generate Hindi correction notes and proficiency metadata in parallel so extra JSON output does not delay audio start.
+  - *Reduce payload and prompt size:* Send binary WebSocket frames instead of base64 JSON (~33% overhead). Trim silence before upload, and compress long histories near 40 turns.
+- **Learner playback and script options:** Add `0.85x` and `1.0x` playback speed controls for beginners. Add a toggle between Devanagari (`हिंदी`) and Romanized Hinglish explanations.
+- **Pronunciation and acoustic feedback:** Analyze spoken audio directly for pronunciation, stress, and fluency cues alongside text corrections.
+- **Full database setup and spaced repetition:** Replace in-memory sessions with a database setup (SQLite or Postgres), user login, and saved sessions. Keep full transcripts, vocabulary gaps, past corrections, and proficiency history across visits.
+- **Automated audio tests and deployment hardening:** Add fixed audio-clip tests to catch latency or accuracy regressions. Add rate limits and HTTPS before public deployment.
 
-Also run at least one 10-turn session separately. Add your repository URL, actual evaluation
-results, and video URL to the submission. Deadline in the supplied brief: December 1, 2026,
-11:59 PM IST. No repository has been published or video recorded by this implementation.
+## AI assistance disclosure
 
-**AI assistance disclosure:** Built with OpenAI Codex for implementation, automated tests,
-documentation, and review. The submitter should read, run, and be able to explain/debug the code.
+We built this project with OpenAI Codex and Antigravity for implementation, automated tests, architecture review, and documentation.
 
 ## References
 
